@@ -6,12 +6,14 @@ import { Store } from '../store.js';
 
 export const MateriView = {
   parsedImportData: [],
+  editingMateriId: null,
 
   render() {
     this.renderMateriTable();
     this.initClassFilter();
     this.initAddModal();
     this.initImportModal();
+    this.initBulkActions();
   },
 
   renderMateriTable(kelasFilter = '') {
@@ -25,22 +27,42 @@ export const MateriView = {
 
     tbody.innerHTML = '';
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 2rem;" class="text-muted">Belum ada data materi pembelajaran. Silakan tambah materi baru atau import dari Excel.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 2rem;" class="text-muted">Belum ada data materi pembelajaran. Silakan tambah materi baru atau import dari Excel.</td></tr>';
+      this.updateBulkDeleteUI();
       return;
     }
 
     list.forEach((m, idx) => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
+        <td style="text-align:center;"><input type="checkbox" class="materi-row-checkbox" value="${m.id}"></td>
         <td>${idx + 1}</td>
         <td><span class="badge" style="background:#CCFBF1; color:#0F766E; padding:2px 8px; border-radius:4px; font-weight:700;">Tingkat ${m.kelas}</span></td>
         <td><strong>${m.mataPelajaran}</strong></td>
         <td>${m.topik}</td>
         <td>
-          <button class="btn-danger btn-delete-materi" data-id="${m.id}" title="Hapus"><i class="fas fa-trash"></i> Hapus</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn-secondary btn-edit-materi" data-id="${m.id}" title="Edit" style="padding:6px 10px;"><i class="fas fa-edit"></i></button>
+            <button type="button" class="btn-danger btn-delete-materi" data-id="${m.id}" title="Hapus" style="padding:6px 10px;"><i class="fas fa-trash"></i></button>
+          </div>
         </td>
       `;
       tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('.materi-row-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => this.updateBulkDeleteUI());
+    });
+    this.updateBulkDeleteUI();
+
+    tbody.querySelectorAll('.btn-edit-materi').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const materi = Store.getMateri().find(item => item.id === id);
+        if (materi) {
+          this.openEditModal(materi);
+        }
+      });
     });
 
     tbody.querySelectorAll('.btn-delete-materi').forEach(btn => {
@@ -55,6 +77,49 @@ export const MateriView = {
     });
   },
 
+  initBulkActions() {
+    const selectAll = document.getElementById('materi-select-all');
+    const btnBulkDelete = document.getElementById('btn-bulk-delete-materi');
+
+    if (selectAll) {
+      selectAll.onchange = () => {
+        document.querySelectorAll('.materi-row-checkbox').forEach(cb => {
+          cb.checked = selectAll.checked;
+        });
+        this.updateBulkDeleteUI();
+      };
+    }
+
+    if (btnBulkDelete) {
+      btnBulkDelete.onclick = () => {
+        const selectedIds = [...document.querySelectorAll('.materi-row-checkbox:checked')].map(cb => cb.value);
+        if (selectedIds.length === 0) return;
+
+        if (confirm(`Apakah Anda yakin ingin menghapus ${selectedIds.length} modul materi terpilih?`)) {
+          Store.deleteMateriBulk(selectedIds);
+          window.App.showToast(`${selectedIds.length} modul materi berhasil dihapus.`, 'success');
+          const currentKelas = document.getElementById('materi-filter-kelas')?.value || '';
+          this.renderMateriTable(currentKelas);
+        }
+      };
+    }
+  },
+
+  updateBulkDeleteUI() {
+    const allCheckboxes = document.querySelectorAll('.materi-row-checkbox');
+    const checkedCount = document.querySelectorAll('.materi-row-checkbox:checked').length;
+    const selectAll = document.getElementById('materi-select-all');
+    const btnBulkDelete = document.getElementById('btn-bulk-delete-materi');
+    const countSpan = document.getElementById('materi-selected-count');
+
+    if (countSpan) countSpan.textContent = checkedCount;
+    if (btnBulkDelete) btnBulkDelete.style.display = checkedCount > 0 ? 'inline-flex' : 'none';
+    if (selectAll) {
+      selectAll.checked = allCheckboxes.length > 0 && checkedCount === allCheckboxes.length;
+      selectAll.indeterminate = checkedCount > 0 && checkedCount < allCheckboxes.length;
+    }
+  },
+
   initClassFilter() {
     const select = document.getElementById('materi-filter-kelas');
     if (!select) return;
@@ -66,10 +131,19 @@ export const MateriView = {
 
   initAddModal() {
     const btnAdd = document.getElementById('btn-add-materi');
+    const modal = document.getElementById('modal-add-materi');
     const form = document.getElementById('form-add-materi');
 
     if (btnAdd) {
-      btnAdd.addEventListener('click', () => window.App.openModal('modal-add-materi'));
+      btnAdd.onclick = () => {
+        this.editingMateriId = null;
+        if (form) form.reset();
+        const titleEl = modal?.querySelector('.modal-header h3');
+        const submitBtn = form?.querySelector('button[type="submit"]');
+        if (titleEl) titleEl.textContent = 'Tambah Modul Materi Pembelajaran';
+        if (submitBtn) submitBtn.textContent = 'Simpan Materi';
+        window.App.openModal('modal-add-materi');
+      };
     }
 
     if (form) {
@@ -84,13 +158,44 @@ export const MateriView = {
           topik: document.getElementById('modal-materi-topik').value.trim()
         };
 
-        Store.addMateri(materiObj);
-        window.App.closeModal('modal-add-materi');
-        window.App.showToast('Modul materi pembelajaran berhasil ditambahkan!', 'success');
-        form.reset();
-        this.renderMateriTable();
+        try {
+          if (this.editingMateriId !== null) {
+            Store.updateMateri(this.editingMateriId, materiObj);
+            window.App.showToast('Modul materi pembelajaran berhasil diperbarui!', 'success');
+          } else {
+            Store.addMateri(materiObj);
+            window.App.showToast('Modul materi pembelajaran berhasil ditambahkan!', 'success');
+          }
+
+          this.editingMateriId = null;
+          window.App.closeModal('modal-add-materi');
+          form.reset();
+          const currentKelas = document.getElementById('materi-filter-kelas')?.value || '';
+          this.renderMateriTable(currentKelas);
+        } catch (err) {
+          window.App.showToast(err.message, 'error');
+        }
       };
     }
+  },
+
+  openEditModal(materi) {
+    const modal = document.getElementById('modal-add-materi');
+    const form = document.getElementById('form-add-materi');
+    if (!modal || !form) return;
+
+    this.editingMateriId = materi.id;
+    const titleEl = modal.querySelector('.modal-header h3');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (titleEl) titleEl.textContent = 'Edit Modul Materi Pembelajaran';
+    if (submitBtn) submitBtn.textContent = 'Simpan Perubahan';
+
+    const cleanKelas = String(materi.kelas || '7').trim().replace(/^kelas\s+/i, '').trim();
+    document.getElementById('modal-materi-kelas').value = ['7', '8', '9'].includes(cleanKelas) ? cleanKelas : '7';
+    document.getElementById('modal-materi-mapel').value = materi.mataPelajaran || '';
+    document.getElementById('modal-materi-topik').value = materi.topik || '';
+
+    window.App.openModal('modal-add-materi');
   },
 
   initImportModal() {

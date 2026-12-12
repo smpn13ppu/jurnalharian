@@ -1000,9 +1000,17 @@ textarea.form-control {
   max-height: 90vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   box-shadow: var(--shadow-lg);
   transform: scale(0.95);
   transition: var(--transition-spring);
+}
+.modal-container > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 .modal-overlay.open .modal-container {
   transform: scale(1);
@@ -1014,6 +1022,7 @@ textarea.form-control {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 .modal-header h3 {
   font-size: 1.15rem;
@@ -1028,6 +1037,7 @@ textarea.form-control {
   padding: 1.5rem;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
 }
 
 .modal-footer {
@@ -1037,6 +1047,7 @@ textarea.form-control {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+  flex-shrink: 0;
   border-bottom-left-radius: var(--radius-lg);
   border-bottom-right-radius: var(--radius-lg);
 }

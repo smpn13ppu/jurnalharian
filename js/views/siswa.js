@@ -6,12 +6,15 @@ import { Store } from '../store.js';
 import { ExportService } from '../services/export.js';
 
 export const SiswaView = {
+  editingNisn: null,
+
   render() {
     this.renderSiswaTable();
     this.initClassFilter();
     this.initSearchInput();
     this.initAddModal();
     this.initImportExcel();
+    this.initBulkActions();
   },
 
   renderSiswaTable(kelasFilter = '', searchQuery = '') {
@@ -29,23 +32,44 @@ export const SiswaView = {
 
     tbody.innerHTML = '';
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 2rem;" class="text-muted">Tidak ada data siswa. Silakan tambah data atau import dari Excel.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 2rem;" class="text-muted">Tidak ada data siswa. Silakan tambah data atau import dari Excel.</td></tr>';
+      this.updateBulkDeleteUI();
       return;
     }
 
     list.forEach((s, idx) => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
+        <td style="text-align:center;"><input type="checkbox" class="siswa-row-checkbox" value="${s.nisn}"></td>
         <td>${idx + 1}</td>
         <td><code>${s.nisn}</code></td>
         <td><strong>${s.nama}</strong></td>
         <td><span class="badge" style="background:#E2E8F0; padding:2px 8px; border-radius:4px; font-weight:700;">${/^kelas/i.test(s.kelas) ? s.kelas : 'Kelas ' + s.kelas}</span></td>
         <td>${s.jenisKelamin === 'L' ? 'Laki-laki' : 'Perempuan'}</td>
         <td>
-          <button class="btn-danger btn-delete-siswa" data-nisn="${s.nisn}" title="Hapus"><i class="fas fa-trash"></i> Hapus</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn-secondary btn-edit-siswa" data-nisn="${s.nisn}" title="Edit" style="padding:6px 10px;"><i class="fas fa-edit"></i></button>
+            <button type="button" class="btn-danger btn-delete-siswa" data-nisn="${s.nisn}" title="Hapus" style="padding:6px 10px;"><i class="fas fa-trash"></i></button>
+          </div>
         </td>
       `;
       tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('.siswa-row-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => this.updateBulkDeleteUI());
+    });
+    this.updateBulkDeleteUI();
+
+    // Attach edit handlers
+    tbody.querySelectorAll('.btn-edit-siswa').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nisn = btn.getAttribute('data-nisn');
+        const siswa = Store.getSiswa().find(item => item.nisn === nisn);
+        if (siswa) {
+          this.openEditModal(siswa);
+        }
+      });
     });
 
     // Attach delete handlers
@@ -59,6 +83,55 @@ export const SiswaView = {
         }
       });
     });
+  },
+
+  initBulkActions() {
+    const selectAll = document.getElementById('siswa-select-all');
+    const btnBulkDelete = document.getElementById('btn-bulk-delete-siswa');
+
+    if (selectAll) {
+      selectAll.onchange = () => {
+        document.querySelectorAll('.siswa-row-checkbox').forEach(cb => {
+          cb.checked = selectAll.checked;
+        });
+        this.updateBulkDeleteUI();
+      };
+    }
+
+    if (btnBulkDelete) {
+      btnBulkDelete.onclick = () => {
+        const selectedNisns = [...document.querySelectorAll('.siswa-row-checkbox:checked')].map(cb => cb.value);
+        if (selectedNisns.length === 0) return;
+
+        if (confirm(`Apakah Anda yakin ingin menghapus ${selectedNisns.length} data siswa terpilih?`)) {
+          Store.deleteSiswaBulk(selectedNisns);
+          window.App.showToast(`${selectedNisns.length} data siswa berhasil dihapus.`, 'success');
+
+          const currentKelas = document.getElementById('siswa-filter-kelas')?.value || '';
+          const currentSearch = document.getElementById('siswa-search-input')?.value || '';
+          this.initClassFilter();
+          const filterSelect = document.getElementById('siswa-filter-kelas');
+          const activeKelas = filterSelect && [...filterSelect.options].some(o => o.value === currentKelas) ? currentKelas : '';
+          if (filterSelect) filterSelect.value = activeKelas;
+          this.renderSiswaTable(activeKelas, currentSearch);
+        }
+      };
+    }
+  },
+
+  updateBulkDeleteUI() {
+    const allCheckboxes = document.querySelectorAll('.siswa-row-checkbox');
+    const checkedCount = document.querySelectorAll('.siswa-row-checkbox:checked').length;
+    const selectAll = document.getElementById('siswa-select-all');
+    const btnBulkDelete = document.getElementById('btn-bulk-delete-siswa');
+    const countSpan = document.getElementById('siswa-selected-count');
+
+    if (countSpan) countSpan.textContent = checkedCount;
+    if (btnBulkDelete) btnBulkDelete.style.display = checkedCount > 0 ? 'inline-flex' : 'none';
+    if (selectAll) {
+      selectAll.checked = allCheckboxes.length > 0 && checkedCount === allCheckboxes.length;
+      selectAll.indeterminate = checkedCount > 0 && checkedCount < allCheckboxes.length;
+    }
   },
 
   initClassFilter() {
@@ -97,7 +170,15 @@ export const SiswaView = {
     const form = document.getElementById('form-add-siswa');
 
     if (btnAdd && modal) {
-      btnAdd.addEventListener('click', () => window.App.openModal('modal-add-siswa'));
+      btnAdd.onclick = () => {
+        this.editingNisn = null;
+        if (form) form.reset();
+        const titleEl = modal.querySelector('.modal-header h3');
+        const submitBtn = form?.querySelector('button[type="submit"]');
+        if (titleEl) titleEl.textContent = 'Tambah Data Siswa Baru';
+        if (submitBtn) submitBtn.textContent = 'Simpan Siswa';
+        window.App.openModal('modal-add-siswa');
+      };
     }
 
     if (form) {
@@ -108,21 +189,54 @@ export const SiswaView = {
           nama: document.getElementById('modal-nama').value.trim(),
           kelas: document.getElementById('modal-kelas').value.trim(),
           jenisKelamin: document.getElementById('modal-jk').value,
-          agama: document.getElementById('modal-agama').value
+          agama: document.getElementById('modal-agama').value.trim() || 'Islam'
         };
 
         try {
-          Store.addSiswa(siswaObj);
+          if (this.editingNisn !== null) {
+            Store.updateSiswa(this.editingNisn, siswaObj);
+            window.App.showToast(`Data siswa ${siswaObj.nama} berhasil diperbarui!`, 'success');
+          } else {
+            Store.addSiswa(siswaObj);
+            window.App.showToast(`Siswa ${siswaObj.nama} berhasil ditambahkan!`, 'success');
+          }
+
+          this.editingNisn = null;
           window.App.closeModal('modal-add-siswa');
-          window.App.showToast(`Siswa ${siswaObj.nama} berhasil ditambahkan!`, 'success');
           form.reset();
-          this.renderSiswaTable();
+
+          const currentKelas = document.getElementById('siswa-filter-kelas')?.value || '';
+          const currentSearch = document.getElementById('siswa-search-input')?.value || '';
           this.initClassFilter();
+          const filterSelect = document.getElementById('siswa-filter-kelas');
+          const activeKelas = filterSelect && [...filterSelect.options].some(o => o.value === currentKelas) ? currentKelas : '';
+          if (filterSelect) filterSelect.value = activeKelas;
+          this.renderSiswaTable(activeKelas, currentSearch);
         } catch (err) {
           window.App.showToast(err.message, 'error');
         }
       };
     }
+  },
+
+  openEditModal(siswa) {
+    const modal = document.getElementById('modal-add-siswa');
+    const form = document.getElementById('form-add-siswa');
+    if (!modal || !form) return;
+
+    this.editingNisn = siswa.nisn;
+    const titleEl = modal.querySelector('.modal-header h3');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (titleEl) titleEl.textContent = 'Edit Data Siswa';
+    if (submitBtn) submitBtn.textContent = 'Simpan Perubahan';
+
+    document.getElementById('modal-nisn').value = siswa.nisn || '';
+    document.getElementById('modal-nama').value = siswa.nama || '';
+    document.getElementById('modal-kelas').value = siswa.kelas || '';
+    document.getElementById('modal-jk').value = siswa.jenisKelamin || 'L';
+    document.getElementById('modal-agama').value = siswa.agama || 'Islam';
+
+    window.App.openModal('modal-add-siswa');
   },
 
   initImportExcel() {

@@ -722,8 +722,9 @@
 
         <div class="table-card">
           <div class="table-toolbar">
-            <div class="toolbar-left">
+            <div class="toolbar-left" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
               <select id="siswa-filter-kelas" class="form-control" style="width:160px;"></select>
+              <button type="button" id="btn-bulk-delete-siswa" class="btn-danger" style="display:none;"><i class="fas fa-trash-alt"></i> Hapus Terpilih (<span id="siswa-selected-count">0</span>)</button>
             </div>
             <div class="toolbar-right">
               <div class="search-input-wrapper">
@@ -736,6 +737,7 @@
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:40px; text-align:center;"><input type="checkbox" id="siswa-select-all" title="Pilih Semua"></th>
                   <th>No</th>
                   <th>NISN</th>
                   <th>Nama Lengkap</th>
@@ -769,19 +771,21 @@
 
         <div class="table-card">
           <div class="table-toolbar">
-            <div class="toolbar-left">
+            <div class="toolbar-left" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
               <select id="materi-filter-kelas" class="form-control" style="width:160px;">
                 <option value="">Semua Tingkat</option>
                 <option value="7">Kelas 7</option>
                 <option value="8">Kelas 8</option>
                 <option value="9">Kelas 9</option>
               </select>
+              <button type="button" id="btn-bulk-delete-materi" class="btn-danger" style="display:none;"><i class="fas fa-trash-alt"></i> Hapus Terpilih (<span id="materi-selected-count">0</span>)</button>
             </div>
           </div>
           <div class="data-table-wrapper">
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:40px; text-align:center;"><input type="checkbox" id="materi-select-all" title="Pilih Semua"></th>
                   <th>No</th>
                   <th>Tingkat</th>
                   <th>Mata Pelajaran</th>

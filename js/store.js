@@ -120,8 +120,25 @@ export const Store = {
     list.push(siswa);
     this.saveSiswa(list);
   },
+  updateSiswa(originalNisn, updatedSiswa) {
+    const list = this.getSiswa();
+    const idx = list.findIndex(s => s.nisn === originalNisn);
+    if (idx === -1) {
+      throw new Error('Data siswa tidak ditemukan!');
+    }
+    if (updatedSiswa.nisn !== originalNisn && list.some(s => s.nisn === updatedSiswa.nisn)) {
+      throw new Error(`NISN ${updatedSiswa.nisn} sudah terdaftar dalam database!`);
+    }
+    list[idx] = { ...list[idx], ...updatedSiswa };
+    this.saveSiswa(list);
+  },
   deleteSiswa(nisn) {
     const list = this.getSiswa().filter(s => s.nisn !== nisn);
+    this.saveSiswa(list);
+  },
+  deleteSiswaBulk(nisnList) {
+    const nisnSet = new Set(nisnList);
+    const list = this.getSiswa().filter(s => !nisnSet.has(s.nisn));
     this.saveSiswa(list);
   },
 
@@ -140,8 +157,22 @@ export const Store = {
     list.push(materi);
     this.saveMateri(list);
   },
+  updateMateri(id, updatedMateri) {
+    const list = this.getMateri();
+    const idx = list.findIndex(m => m.id === id);
+    if (idx === -1) {
+      throw new Error('Data materi tidak ditemukan!');
+    }
+    list[idx] = { ...list[idx], ...updatedMateri, id };
+    this.saveMateri(list);
+  },
   deleteMateri(id) {
     const list = this.getMateri().filter(m => m.id !== id);
+    this.saveMateri(list);
+  },
+  deleteMateriBulk(idList) {
+    const idSet = new Set(idList);
+    const list = this.getMateri().filter(m => !idSet.has(m.id));
     this.saveMateri(list);
   },
 
